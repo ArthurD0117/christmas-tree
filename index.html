@@ -247,6 +247,22 @@
     line-height: 2.05; letter-spacing: 0.14em;
     text-shadow: 0 0 16px rgba(255,214,140,0.55), 0 0 40px rgba(160,110,255,0.45);
   }
+  #blessMain .bl3 {
+    font-family: "STKaiti", "KaiTi", "楷体", "FangSong", "STSong", serif;
+    font-size: clamp(21px, 6vw, 29px);
+    font-weight: 700;
+    letter-spacing: 0.18em;
+    background: linear-gradient(180deg, #fff3d6 0%, #ffd166 60%, #efa94e 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 0 12px rgba(255, 209, 102, 0.7));
+  }
+  .bl { opacity: 0; transition: opacity 1.1s ease; }
+  #blessLayer.show .bl1 { opacity: 1; transition-delay: 0.1s; }
+  #blessLayer.show .bl2 { opacity: 1; transition-delay: 0.7s; }
+  #blessLayer.show .bl3 { opacity: 1; transition-delay: 1.3s; }
+  #blessLayer.show .bl4 { opacity: 1; transition-delay: 2.0s; }
   #blessSign {
     margin-top: 2.6vh;
     font-size: clamp(14px, 4vw, 18px);
@@ -296,8 +312,12 @@
 </div>
 
 <div id="blessLayer" class="layer">
-  <div id="blessMain">愿你被温柔的光照亮，<br>愿所有的美好都如约而至。<br>圣诞快乐，小茹宝贝。</div>
-  <div id="blessSign">—— 永远爱你的丁老师</div>
+  <div id="blessMain">
+    <div class="bl bl1">愿你被温柔的光照亮，</div>
+    <div class="bl bl2">愿所有的美好都如约而至。</div>
+    <div class="bl bl3">圣诞快乐，小茹宝贝。</div>
+  </div>
+  <div id="blessSign" class="bl bl4">—— 永远爱你的丁老师</div>
 </div>
 
 <div id="wishLayer" class="layer">
@@ -353,6 +373,12 @@ var fwBursts = [];    // 烟花光团
 var fwDust = [];      // 金色下落星尘
 var fwTimer = 0;      // 下一轮倒计时
 var fwActive = false; // 点亮后启用
+var fwMeteors = [];   // 金色流星雨
+var metTimer = 0;
+var nebSpr = [];      // 星云/光斑柔光精灵
+var nebula = [];      // 星云
+var bokeh = [];       // 景深光斑
+var bigStars = [];    // 大星（带十字星芒）
 
 /* ---------- DOM ---------- */
 var introLayer = document.getElementById('introLayer');
@@ -374,6 +400,20 @@ function makeSprite(r, g, b, a) {
   grad.addColorStop(0, 'rgba(255,255,255,1)');
   grad.addColorStop(0.22, 'rgba(' + r + ',' + g + ',' + b + ',' + a + ')');
   grad.addColorStop(0.55, 'rgba(' + r + ',' + g + ',' + b + ',' + (a * 0.35).toFixed(3) + ')');
+  grad.addColorStop(1, 'rgba(0,0,0,0)');
+  g2.fillStyle = grad;
+  g2.fillRect(0, 0, s, s);
+  return c;
+}
+
+/* 大号柔光精灵（星云 / 光斑 / 雾气用） */
+function makeSoftSprite(r, g, b, innerA) {
+  var s = 256, c = document.createElement('canvas');
+  c.width = c.height = s;
+  var g2 = c.getContext('2d');
+  var grad = g2.createRadialGradient(s/2, s/2, 0, s/2, s/2, s/2);
+  grad.addColorStop(0, 'rgba(' + r + ',' + g + ',' + b + ',' + innerA + ')');
+  grad.addColorStop(0.5, 'rgba(' + r + ',' + g + ',' + b + ',' + (innerA * 0.4).toFixed(3) + ')');
   grad.addColorStop(1, 'rgba(0,0,0,0)');
   g2.fillStyle = grad;
   g2.fillRect(0, 0, s, s);
@@ -462,6 +502,19 @@ function buildBg() {
   var sn = W < 520 ? 90 : 140;
   for (var j = 0; j < sn; j++) {
     snow.push({ x: Math.random() * W, y: Math.random() * H, r: rand(0.8, 2.2), sp: rand(14, 42), dr: rand(6, 22), ph: Math.random() * 6.28 });
+  }
+  nebula = [
+    { bx: W * 0.20, by: H * 0.28, r: W * 0.58, spr: 0, ang: rand(0, 6.28), spd: 0.05, alpha: 0.50 },
+    { bx: W * 0.82, by: H * 0.52, r: W * 0.66, spr: 1, ang: rand(0, 6.28), spd: 0.04, alpha: 0.42 },
+    { bx: W * 0.46, by: H * 0.82, r: W * 0.74, spr: 0, ang: rand(0, 6.28), spd: 0.035, alpha: 0.32 }
+  ];
+  bokeh = [];
+  for (var b2 = 0; b2 < 7; b2++) {
+    bokeh.push({ x: rand(W * 0.08, W * 0.92), y: rand(H * 0.1, H * 0.9), r: rand(W * 0.05, W * 0.12), spr: (b2 % 3), a: rand(0.07, 0.14), ph: rand(0, 6.28) });
+  }
+  bigStars = [];
+  for (var b3 = 0; b3 < 5; b3++) {
+    bigStars.push({ x: rand(W * 0.08, W * 0.92), y: rand(H * 0.06, H * 0.5), r: rand(1.6, 2.6), ph: rand(0, 6.28), sp: rand(1.1, 2.0) });
   }
 }
 
@@ -677,6 +730,24 @@ function update(dt) {
     }
   }
 
+  /* 金色流星雨（持续、稀疏、细长拖尾） */
+  if (STATE !== 'intro' && STATE !== 'boom' && STATE !== 'gather') {
+    metTimer -= dt;
+    if (metTimer <= 0) {
+      var mn = 3 + ((Math.random() * 3) | 0);
+      for (var mi = 0; mi < mn; mi++) {
+        fwMeteors.push({ x: rand(W * 0.08, W * 0.92), y: rand(-80, H * 0.3), vy: rand(80, 160), len: rand(36, 70), life: 0, maxLife: rand(4, 7) });
+      }
+      metTimer = rand(1.5, 3.0);
+    }
+    for (i = fwMeteors.length - 1; i >= 0; i--) {
+      var mt = fwMeteors[i];
+      mt.y += mt.vy * dt;
+      mt.life += dt;
+      if (mt.y - mt.len > H || mt.life > mt.maxLife) fwMeteors.splice(i, 1);
+    }
+  }
+
   /* 火花 */
   for (i = sparks.length - 1; i >= 0; i--) {
     var sp2 = sparks[i];
@@ -707,14 +778,59 @@ function render() {
   ctx.fillRect(0, 0, W, H);
 
   /* 星空 */
-  ctx.fillStyle = '#c9c2ff';
+  ctx.globalCompositeOperation = 'lighter';
+
+  /* 星云 */
+  for (i = 0; i < nebula.length; i++) {
+    var nb = nebula[i];
+    var nx = nb.bx + Math.sin(stateT * nb.spd + nb.ang) * 26;
+    var ny = nb.by + Math.cos(stateT * nb.spd * 0.8 + nb.ang) * 20;
+    ctx.globalAlpha = nb.alpha;
+    ctx.drawImage(nebSpr[nb.spr], nx - nb.r, ny - nb.r, nb.r * 2, nb.r * 2);
+  }
+  /* 景深光斑 */
+  for (i = 0; i < bokeh.length; i++) {
+    var bk = bokeh[i];
+    var bx = bk.x + Math.sin(stateT * 0.12 + bk.ph) * 30;
+    var by = bk.y + Math.cos(stateT * 0.09 + bk.ph) * 22;
+    ctx.globalAlpha = bk.a * (0.75 + 0.25 * Math.sin(stateT * 0.7 + bk.ph));
+    ctx.drawImage(nebSpr[bk.spr], bx - bk.r, by - bk.r, bk.r * 2, bk.r * 2);
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+
+  /* 圆形柔光星点 */
   for (i = 0; i < bgStars.length; i++) {
     var s = bgStars[i];
     var al = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(stateT * s.sp + s.ph));
     ctx.globalAlpha = al;
-    ctx.fillRect(s.x, s.y, s.r, s.r);
+    var sr = s.r * 3.2;
+    ctx.drawImage(sprites[2], s.x - sr, s.y - sr, sr * 2, sr * 2);
   }
   ctx.globalAlpha = 1;
+
+  /* 大星（带十字星芒） */
+  ctx.globalCompositeOperation = 'lighter';
+  for (i = 0; i < bigStars.length; i++) {
+    var bs = bigStars[i];
+    var tw2 = 0.55 + 0.45 * Math.sin(stateT * bs.sp + bs.ph);
+    ctx.globalAlpha = tw2;
+    ctx.drawImage(sprites[2], bs.x - 9, bs.y - 9, 18, 18);
+    var bl2 = 12 + 8 * tw2;
+    ctx.strokeStyle = 'rgba(255,240,210,0.8)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(bs.x - bl2, bs.y); ctx.lineTo(bs.x + bl2, bs.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bs.x, bs.y - bl2); ctx.lineTo(bs.x, bs.y + bl2); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+
+  /* 底部紫雾 */
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.15 + 0.05 * Math.sin(stateT * 0.5);
+  ctx.drawImage(nebSpr[0], cx - W * 0.8, H * 0.58, W * 1.6, H * 0.6);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
 
   /* 雪花（树的后面一层） */
   for (i = 0; i < snow.length; i++) {
@@ -737,15 +853,15 @@ function render() {
       var bloom = Math.min(1, t2 * 3.2);
       var fade = 1 - t2;
       var a2 = bloom * fade;
-      var rr = 6 + 26 * bloom;
-      ctx.globalAlpha = a2 * 0.45;
+      var rr = 8 + 34 * bloom;
+      ctx.globalAlpha = a2 * 0.6;
       ctx.drawImage(sprites[2], fb2.x - rr, fb2.y - rr, rr * 2, rr * 2);
-      ctx.lineWidth = 1.2;
+      ctx.lineWidth = 1.4;
       for (var l2 = 0; l2 < fb2.lines; l2++) {
         var ang = fb2.seed + l2 * (Math.PI * 2 / fb2.lines);
-        var L = (18 + 40 * Math.sin(fb2.seed * 3 + l2)) * bloom;
+        var L = (22 + 52 * Math.sin(fb2.seed * 3 + l2)) * bloom;
         var c2 = (l2 % 2 === 0) ? 'rgba(150,130,255,' : 'rgba(120,165,255,';
-        ctx.strokeStyle = c2 + (a2 * 0.5).toFixed(3) + ')';
+        ctx.strokeStyle = c2 + (a2 * 0.65).toFixed(3) + ')';
         ctx.beginPath();
         ctx.moveTo(fb2.x + Math.cos(ang) * rr, fb2.y + Math.sin(ang) * rr);
         ctx.lineTo(fb2.x + Math.cos(ang) * (rr + L), fb2.y + Math.sin(ang) * (rr + L));
@@ -762,6 +878,21 @@ function render() {
     }
     ctx.globalAlpha = 1;
 
+    /* 金色流星雨 */
+    for (i = 0; i < fwMeteors.length; i++) {
+      var mt2 = fwMeteors[i];
+      var mg = ctx.createLinearGradient(mt2.x, mt2.y - mt2.len, mt2.x, mt2.y);
+      mg.addColorStop(0, 'rgba(255,224,150,0)');
+      mg.addColorStop(0.7, 'rgba(255,214,120,0.55)');
+      mg.addColorStop(1, 'rgba(255,232,170,0.95)');
+      ctx.strokeStyle = mg;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(mt2.x, mt2.y - mt2.len); ctx.lineTo(mt2.x, mt2.y); ctx.stroke();
+      ctx.globalAlpha = 0.85;
+      ctx.drawImage(sprites[1], mt2.x - 10, mt2.y - 10, 20, 20);
+      ctx.globalAlpha = 1;
+    }
+
     /* 金色螺旋光带（缠绕动画 reveal） */
     var reveal = 0;
     if (STATE === 'wrap') reveal = Math.min(1, stateT / 1.5);
@@ -774,8 +905,11 @@ function render() {
       for (i = 0; i < nPts; i++) {
         var q = proj(helixPts[i]);
         if (prev) {
-          ctx.strokeStyle = 'rgba(255,214,110,0.55)';
-          ctx.lineWidth = 5.5;
+          ctx.strokeStyle = 'rgba(255,205,100,0.22)';
+          ctx.lineWidth = 16;
+          ctx.beginPath(); ctx.moveTo(prev.sx, prev.sy); ctx.lineTo(q.sx, q.sy); ctx.stroke();
+          ctx.strokeStyle = 'rgba(255,220,130,0.48)';
+          ctx.lineWidth = 7;
           ctx.beginPath(); ctx.moveTo(prev.sx, prev.sy); ctx.lineTo(q.sx, q.sy); ctx.stroke();
           ctx.strokeStyle = 'rgba(255,240,190,0.95)';
           ctx.lineWidth = 1.6;
@@ -783,25 +917,44 @@ function render() {
         }
         prev = q;
       }
-      /* 螺旋上的金色光点 */
-      for (i = 0; i < nPts; i += 6) {
+      /* 螺旋上的密集金色光点 */
+      for (i = 0; i < nPts; i += 3) {
         var d = proj(helixPts[i]);
         var tw = 0.6 + 0.4 * Math.sin(stateT * 2.6 + i);
         ctx.globalAlpha = tw;
-        ctx.drawImage(sprites[1], d.sx - 7, d.sy - 7, 14, 14);
+        ctx.drawImage(sprites[1], d.sx - 8, d.sy - 8, 16, 16);
+      }
+      /* 螺旋上的大颗金珠 */
+      for (i = 0; i < nPts; i += 18) {
+        var d2 = proj(helixPts[i]);
+        var tw3 = 0.75 + 0.25 * Math.sin(stateT * 1.9 + i * 2);
+        ctx.globalAlpha = tw3;
+        ctx.drawImage(sprites[1], d2.sx - 13, d2.sy - 13, 26, 26);
       }
       ctx.globalAlpha = 1;
     }
 
-    /* 树粒子 */
+    /* 树粒子（光雾双层：柔光晕 + 亮核） */
     for (i = 0; i < particles.length; i++) {
       p = particles[i];
       var pr = proj(p);
       var u2 = Math.max(0, Math.min(1, (p.y + treeH) / treeH));
       var size = p.size * zoom * pr.f * (0.85 + 0.3 * Math.sin(p.tw)) * (1 + 0.28 * (camLift / H) * u2);
       var alpha = 0.55 + 0.45 * (0.5 + 0.5 * Math.sin(p.tw * 1.3));
-      ctx.globalAlpha = alpha;
-      ctx.drawImage(sprites[p.sprite], pr.sx - size, pr.sy - size, size * 2, size * 2);
+      var brightF = 0.62 + 0.38 * u2;
+      if (STATE === 'boom') {
+        ctx.globalAlpha = Math.min(1, alpha + 0.2);
+        ctx.strokeStyle = 'rgba(255,244,224,0.85)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(pr.sx - p.vx * 0.045, pr.sy - p.vy * 0.045);
+        ctx.lineTo(pr.sx, pr.sy);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = alpha * 0.30 * brightF;
+      ctx.drawImage(sprites[p.sprite], pr.sx - size * 3.0, pr.sy - size * 3.0, size * 6.0, size * 6.0);
+      ctx.globalAlpha = alpha * brightF;
+      ctx.drawImage(sprites[p.sprite], pr.sx - size * 1.05, pr.sy - size * 1.05, size * 2.1, size * 2.1);
     }
     ctx.globalAlpha = 1;
 
@@ -1075,12 +1228,13 @@ function qaAdvance(seconds) {
    ============================================================ */
 resize();
 sprites = [makeSprite(168, 118, 255, 0.95), makeSprite(255, 206, 120, 0.95), makeSprite(255, 244, 224, 0.95), makeSprite(255, 140, 200, 0.95)];
+nebSpr = [makeSoftSprite(109, 63, 212, 0.55), makeSoftSprite(74, 108, 247, 0.5), makeSoftSprite(200, 107, 240, 0.4)];
 if (window.__qaShot) {
   document.documentElement.classList.add('qa');
   lightUp();
   if (window.__qaShot === 'ring') { qaAdvance(6.8); burst(); qaAdvance(2.4); }
   else if (window.__qaShot === 'wish') { qaAdvance(6.8); wish(); qaAdvance(0.25); }
-  else if (window.__qaShot === 'firework') { qaAdvance(7.4); }
+  if (window.__qaShot === 'firework') { qaAdvance(7.0); fwTimer = 0.01; metTimer = 0.05; qaAdvance(0.6); }
   else if (window.__qaShot === 'rise') { qaAdvance(1.5); }
   else if (window.__qaShot === 'rise2') { qaAdvance(4.0); }
   else { qaAdvance(7.2); }
