@@ -252,17 +252,16 @@
     font-size: clamp(21px, 6vw, 29px);
     font-weight: 700;
     letter-spacing: 0.18em;
+  }
+  #blessMain .bl3 span {
     background: linear-gradient(180deg, #fff3d6 0%, #ffd166 60%, #efa94e 100%);
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
     filter: drop-shadow(0 0 12px rgba(255, 209, 102, 0.7));
   }
-  .bl { opacity: 0; transition: opacity 1.1s ease; }
-  #blessLayer.show .bl1 { opacity: 1; transition-delay: 0.1s; }
-  #blessLayer.show .bl2 { opacity: 1; transition-delay: 0.7s; }
-  #blessLayer.show .bl3 { opacity: 1; transition-delay: 1.3s; }
-  #blessLayer.show .bl4 { opacity: 1; transition-delay: 2.0s; }
+  .bl span { opacity: 0; transition: opacity 0.6s ease; }
+  #blessLayer.show .bl span { opacity: 1; }
   #blessSign {
     margin-top: 2.6vh;
     font-size: clamp(14px, 4vw, 18px);
@@ -1612,7 +1611,19 @@ function renderBg() {
     ctx.drawImage(sprites[1], mt2.x - 10, mt2.y - 10, 20, 20);
     ctx.globalAlpha = 1;
   }
+  for (i = 0; i < rings.length; i++) {
+    var rw = rings[i];
+    var tp = rw.life / rw.maxLife;
+    ctx.globalAlpha = (1 - tp) * 0.55;
+    ctx.strokeStyle = rw.color;
+    ctx.lineWidth = 2.5 * (1 - tp) + 0.5;
+    ctx.beginPath();
+    ctx.ellipse(rw.x, rw.y, rw.r * tp, rw.r * tp * 0.62, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
   for (i = 0; i < sparks.length; i++) {
+
     var sp3 = sparks[i];
     ctx.globalAlpha = Math.min(1, sp3.life * 2);
     ctx.strokeStyle = 'rgba(255,244,210,0.9)';
@@ -1633,7 +1644,7 @@ function renderBg() {
   ctx.globalCompositeOperation = 'source-over';
   var vg = ctx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.35, W / 2, H * 0.45, Math.max(W, H) * 0.75);
   vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(1, 'rgba(0,0,0,0.42)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.5)');
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, W, H);
 }
@@ -1678,6 +1689,20 @@ function updateBgEffects(dt) {
       fd.vx += Math.sin(fd.life * 2.2 + fd.x) * 6 * dt;
       if (fd.life >= fd.maxLife) fwDust.splice(i, 1);
     }
+
+  /* 环形扩散光晕 */
+  ringTimer -= dt;
+  if (STATE !== 'intro' && STATE !== 'boom' && STATE !== 'gather') {
+    if (ringTimer <= 0) {
+      rings.push({ x: rand(W * 0.2, W * 0.8), y: rand(H * 0.25, H * 0.6), r: rand(90, 150), maxLife: rand(1.2, 1.8), life: 0, color: Math.random() < 0.5 ? 'rgba(255,214,140,0.9)' : 'rgba(150,180,255,0.85)' });
+      ringTimer = rand(5.0, 8.0);
+    }
+  }
+  for (i = rings.length - 1; i >= 0; i--) {
+    rings[i].life += dt;
+    if (rings[i].life >= rings[i].maxLife) rings.splice(i, 1);
+  }
+
     metTimer -= dt;
     if (metTimer <= 0) {
       var mn = 3 + ((Math.random() * 3) | 0);
@@ -1729,8 +1754,8 @@ function glowTexture() {
   var c = document.createElement('canvas'); c.width = c.height = 64;
   var g = c.getContext('2d');
   var grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grd.addColorStop(0, 'rgba(255,255,255,0.62)');
-  grd.addColorStop(0.25, 'rgba(255,255,255,0.5)');
+  grd.addColorStop(0, 'rgba(255,255,255,0.58)');
+  grd.addColorStop(0.25, 'rgba(255,255,255,0.45)');
   grd.addColorStop(0.6, 'rgba(255,255,255,0.16)');
   grd.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
@@ -1754,18 +1779,21 @@ var fShader = [
 var treeMat = null, helixMat = null, groundMat = null;
 
 function treePoint3D() {
-  if (Math.random() < 0.62) {
+  if (Math.random() < 0.45) {
     var s = Math.random();
-    var lane = (Math.random() * 3) | 0;
-    var ang = s * TURNS * Math.PI * 2 + lane * (Math.PI * 2 / 3) + (Math.random() - 0.5) * 0.32;
-    var rad = baseR * (1 - s) * (0.88 + Math.random() * 0.12);
-    return { x: Math.cos(ang) * rad, y: s * treeH, z: Math.sin(ang) * rad };
+    var laneBase = ((Math.random() * 3) | 0) * (Math.PI * 2 / 3);
+    var lane = laneBase + (Math.random() - 0.5) * 0.3;
+    var rF = 0.88 + Math.random() * 0.12;
+    var ang = s * TURNS * Math.PI * 2 + lane;
+    var rad = baseR * (1 - s) * rF;
+    return { x: Math.cos(ang) * rad, y: s * treeH, z: Math.sin(ang) * rad, spiral: true, s: s, lane: lane, rF: rF };
   }
   var t = Math.pow(Math.random(), 0.85);
-  var rr = baseR * (1 - t) * Math.sqrt(Math.random());
+  var rr = baseR * (1 - t) * (Math.random() < 0.6 ? Math.pow(Math.random(), 1.5) : Math.sqrt(Math.random()));
   var a = Math.random() * Math.PI * 2;
-  return { x: Math.cos(a) * rr, y: t * treeH, z: Math.sin(a) * rr };
+  return { x: Math.cos(a) * rr, y: t * treeH, z: Math.sin(a) * rr, spiral: false };
 }
+
 function ringPoint3D() {
   var a = Math.random() * Math.PI * 2;
   var R = baseR * (1.7 + Math.random() * 0.8);
@@ -1779,11 +1807,11 @@ function ringPoint3D() {
 
 function build3D() {
   glowTex = glowTexture();
-  var N = (Math.min(W, H) < 520) ? 14000 : 22000;
+  var N = (Math.min(W, H) < 520) ? 26000 : 32000;
   particles = [];
   var pos = new Float32Array(N * 3), cA = new Float32Array(N * 3), cB = new Float32Array(N * 3), sz = new Float32Array(N);
-  var pink = [0.68, 0.29, 0.63], purple = [0.42, 0.25, 0.68], gold = [0.72, 0.56, 0.26];
-  var ice = [0.31, 0.58, 0.68], silver = [0.53, 0.63, 0.68];
+  var pink = [0.58, 0.25, 0.54], purple = [0.36, 0.21, 0.58], gold = [0.61, 0.48, 0.22];
+  var ice = [0.26, 0.49, 0.58], silver = [0.45, 0.54, 0.58];
   for (var i = 0; i < N; i++) {
     var home = treePoint3D();
     var isGold = Math.random() < 0.12;
@@ -1792,8 +1820,8 @@ function build3D() {
     pos[i * 3] = 0; pos[i * 3 + 1] = 0; pos[i * 3 + 2] = 0;
     cA[i * 3] = ca[0]; cA[i * 3 + 1] = ca[1]; cA[i * 3 + 2] = ca[2];
     cB[i * 3] = cb[0]; cB[i * 3 + 1] = cb[1]; cB[i * 3 + 2] = cb[2];
-    sz[i] = 4 + Math.random() * 5;
-    particles.push({ x: 0, y: 0, z: 0, hx: home.x, hy: home.y, hz: home.z, vx: 0, vy: 0, vz: 0, size: sz[i], tw: Math.random() * 6.28, tws: rand(1.2, 3.4) });
+    sz[i] = 5 + Math.random() * 5.5;
+    particles.push({ x: 0, y: 0, z: 0, hx: home.x, hy: home.y, hz: home.z, vx: 0, vy: 0, vz: 0, size: sz[i], tw: Math.random() * 6.28, tws: rand(1.2, 3.4), spiral: home.spiral, s: home.s, lane: home.lane, rF: home.rF, flow: home.spiral ? rand(0.25, 0.45) : 0 });
   }
   var g1 = new THREE.BufferGeometry();
   g1.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -1821,7 +1849,7 @@ function build3D() {
       hp[j * 3] = Math.cos(ha) * baseR * (1 - ss) * radF;
       hp[j * 3 + 1] = ss * treeH;
       hp[j * 3 + 2] = Math.sin(ha) * baseR * (1 - ss) * radF;
-      hc[j * 3] = bright * 0.85; hc[j * 3 + 1] = 0.66; hc[j * 3 + 2] = 0.30;
+      hc[j * 3] = bright * 0.7; hc[j * 3 + 1] = 0.55; hc[j * 3 + 2] = 0.25;
       hs[j] = size;
     }
     var g = new THREE.BufferGeometry();
@@ -1858,7 +1886,7 @@ function build3D() {
       gpos[ri2 * 3 + 1] = 1;
       gpos[ri2 * 3 + 2] = Math.sin(aa) * R;
       var silver = Math.random() < 0.35;
-      gcA[ri2 * 3] = silver ? 0.95 : 0.62; gcA[ri2 * 3 + 1] = silver ? 0.97 : 0.80; gcA[ri2 * 3 + 2] = 1.0;
+      gcA[ri2 * 3] = silver ? 0.8 : 0.52; gcA[ri2 * 3 + 1] = silver ? 0.82 : 0.68; gcA[ri2 * 3 + 2] = 0.85;
       gsz[ri2] = 4 + Math.random() * 2.5;
       groundData.push({ R0: R, a: aa, y: 1, tw: Math.random() * 6.28, tws: rand(1.5, 3.2), size0: gsz[ri2], ring: ring });
       ri2++;
@@ -1870,7 +1898,7 @@ function build3D() {
     gpos[ri2 * 3] = Math.cos(dA) * dR;
     gpos[ri2 * 3 + 1] = rand(0, 4);
     gpos[ri2 * 3 + 2] = Math.sin(dA) * dR;
-    gcA[ri2 * 3] = 0.70; gcA[ri2 * 3 + 1] = 0.86; gcA[ri2 * 3 + 2] = 1.0;
+    gcA[ri2 * 3] = 0.58; gcA[ri2 * 3 + 1] = 0.72; gcA[ri2 * 3 + 2] = 0.85;
     gsz[ri2] = 3 + Math.random() * 3;
     groundData.push({ R0: dR, a: dA, y: gpos[ri2 * 3 + 1], tw: Math.random() * 6.28, tws: rand(1.2, 3.0), size0: gsz[ri2], ring: -1 });
     ri2++;
@@ -1882,6 +1910,26 @@ function build3D() {
   g3.setAttribute('size', new THREE.BufferAttribute(gsz, 1));
   groundPosAttr = g3.attributes.position;
   groundSizeAttr = g3.attributes.size;
+  /* 地面镜面反射光斑 */
+  function groundGlowTexture() {
+    var c = document.createElement('canvas'); c.width = c.height = 256;
+    var g = c.getContext('2d');
+    var grd = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    grd.addColorStop(0, 'rgba(140,80,230,0.55)');
+    grd.addColorStop(0.6, 'rgba(120,70,220,0.22)');
+    grd.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, 256, 256);
+    return new THREE.CanvasTexture(c);
+  }
+  groundGlow = new THREE.Mesh(
+    new THREE.PlaneGeometry(780, 640),
+    new THREE.MeshBasicMaterial({ map: groundGlowTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.7 })
+  );
+  groundGlow.rotation.x = -Math.PI / 2;
+  groundGlow.position.y = 0.4;
+  groundGlow.visible = false;
+  group.add(groundGlow);
+
 
   groundMat = new THREE.ShaderMaterial({
     uniforms: { uMix: { value: 0.5 }, uTex: { value: glowTex } },
@@ -1906,18 +1954,40 @@ function build3D() {
     }
     g.closePath();
     var grd = g.createRadialGradient(cx, cy, 0, cx, cy, R);
-    grd.addColorStop(0, 'rgba(255,255,255,0.62)');
+    grd.addColorStop(0, 'rgba(255,255,255,0.58)');
     grd.addColorStop(0.5, 'rgba(255,240,200,0.9)');
     grd.addColorStop(1, 'rgba(255,220,150,0)');
     g.fillStyle = grd; g.fill();
     return new THREE.CanvasTexture(c);
   }
-  starSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.78 }));
+  starSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: starTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.65 }));
   starSprite.scale.set(150, 150, 1);
   starSprite.position.set(0, treeH + 60, 0);
   starSprite.visible = false;
   group.add(starSprite);
   starV.set(0, treeH + 60, 0);
+  /* 十字长芒 */
+  function flareTexture() {
+    var c = document.createElement('canvas'); c.width = c.height = 256;
+    var g = c.getContext('2d');
+    var drawLine = function (x1, y1, x2, y2) {
+      var grd = g.createLinearGradient(x1, y1, x2, y2);
+      grd.addColorStop(0, 'rgba(255,245,220,0)');
+      grd.addColorStop(0.5, 'rgba(255,245,220,0.95)');
+      grd.addColorStop(1, 'rgba(255,245,220,0)');
+      g.strokeStyle = grd; g.lineWidth = 10; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+    };
+    drawLine(16, 128, 240, 128);
+    drawLine(128, 16, 128, 240);
+    return new THREE.CanvasTexture(c);
+  }
+  starFlare = new THREE.Sprite(new THREE.SpriteMaterial({ map: flareTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.4 }));
+  starFlare.scale.set(400, 400, 1);
+  starFlare.position.set(0, treeH + 60, 0);
+  starFlare.visible = false;
+  group.add(starFlare);
+
 
   /* 背景纹理（2D 画布合入 3D 渲染管线） */
   bgTex = new THREE.CanvasTexture(bg);
@@ -1925,12 +1995,12 @@ function build3D() {
   /* Bloom */
   composer = new THREE.EffectComposer(renderer3d);
   composer.addPass(new THREE.RenderPass(scene, camera));
-  bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(W * DPR, H * DPR), 0.55, 0.8, 0.28);
+  bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(W * DPR, H * DPR), 0.45, 0.8, 0.32);
   composer.addPass(bloomPass);
 }
 var composer = null, bloomPass = null, bgTex = null;
 
-var treePts = null, groundPts3d = null, groundData = [], groundPosAttr = null, groundSizeAttr = null;
+var treePts = null, groundPts3d = null, groundData = [], groundPosAttr = null, groundSizeAttr = null, starFlare = null, groundGlow = null, rings = [], ringTimer = 0;
 function setState3DVis() {
   var treeVisible = STATE !== 'intro';
   if (treePts) treePts.visible = treeVisible;
@@ -1944,6 +2014,8 @@ function setState3DVis() {
   if (groundPts3d) groundPts3d.visible = groundVis;
   groundMat && (groundMat.visible = groundVis);
   starSprite.visible = (STATE === 'wrap' || STATE === 'text' || STATE === 'stable' || STATE === 'burst');
+  if (starFlare) starFlare.visible = starSprite.visible;
+  if (groundGlow) groundGlow.visible = groundVis;
 }/* ========== 状态机 ========== */
 function enterState(s) {
   STATE = s; stateT = 0;
@@ -1969,6 +2041,9 @@ function enterState(s) {
     }
     springK = 16; springD = 4.2;
   }
+  if (s === 'wrap') {
+    rings.push({ x: W / 2, y: H * 0.35, r: 130, maxLife: 1.6, life: 0, color: 'rgba(255,214,140,0.9)' });
+  }
   if (s === 'text') {
     blessLayer.classList.add('show');
     hintEl.classList.add('show');}
@@ -1980,7 +2055,7 @@ function lightUp() {
   playBgm();
   enterState('boom');
 }
-function burst() {
+function burst() { if (camMode !== 'normal') camMode = 'normal';
   if (STATE !== 'stable' && STATE !== 'text') return;
   enterState('burst');
 }
@@ -1998,6 +2073,8 @@ function wish() {
 
 /* ========== 更新 ========== */
 var camY0 = 0, camY1 = 0, camZ0 = 1080, camZ1 = 980, lookY0 = 0, lookY1 = 0;
+var camMode = 'normal', camT = 0, camTimer = 0;
+var lookTarget = new THREE.Vector3(0, 0, 0);
 function update(dt) {
   var i, p;
   if (STATE === 'stable' || STATE === 'text') group.rotation.y += 0.005 * dt * 60;
@@ -2005,11 +2082,13 @@ function update(dt) {
   else if (STATE === 'gather') group.rotation.y += 0.003 * dt * 60;
   pal = (Math.sin(stateT * 0.13) + 1) / 2;
   if (treeMat) treeMat.uniforms.uMix.value = pal;
+  if (starFlare && starFlare.visible) { starFlare.material.rotation += dt * 0.25; var fs2 = 1 + 0.1 * Math.sin(stateT * 2.2); starFlare.scale.set(400 * fs2, 400 * fs2, 1); }
+  if (groundGlow && groundGlow.visible) groundGlow.material.opacity = 0.42 + 0.15 * Math.sin(stateT * 1.1);
 
   if (STATE === 'boom' && stateT > 0.9) enterState('gather');
   else if (STATE === 'gather' && stateT > 2.6) enterState('wrap');
   else if (STATE === 'wrap' && stateT > 1.6) enterState('text');
-  else if (STATE === 'text' && stateT > 1.4) enterState('stable');
+  else if (STATE === 'text' && stateT > 1.4) { enterState('stable'); if (camMode === 'normal') camTimer = rand(22, 28); }
   else if (STATE === 'burst') {
     if (stateT > 0.9 && stateT < 2.4) springK = 7;
     if (stateT > 2.6 && !burstReset) {
@@ -2024,7 +2103,7 @@ function update(dt) {
 
   for (i = 0; i < particles.length; i++) {
     p = particles[i];
-    if (STATE === 'boom') {
+        if (STATE === 'boom') {
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       p.vy += 300 * dt;
       p.vx *= (1 - 1.6 * dt); p.vy *= (1 - 1.6 * dt); p.vz *= (1 - 1.6 * dt);
@@ -2034,7 +2113,16 @@ function update(dt) {
       p.vz += (p.hz - p.z) * springK * dt;
       p.vx *= (1 - springD * dt); p.vy *= (1 - springD * dt); p.vz *= (1 - springD * dt);
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
-      p.vy += 300 * dt;
+      if (p.spiral) {
+        var ss2 = p.s + p.flow * dt;
+        if (ss2 > 1) ss2 -= 1;
+        p.s = ss2;
+        var rad2 = baseR * (1 - ss2) * p.rF;
+        var ang2 = ss2 * TURNS * Math.PI * 2 + p.lane;
+        p.hx = Math.cos(ang2) * rad2;
+        p.hy = ss2 * treeH;
+        p.hz = Math.sin(ang2) * rad2;
+      }
     }
     p.tw += p.tws * dt;
     var idx = i * 3;
@@ -2058,21 +2146,48 @@ function update(dt) {
   groundPosAttr.needsUpdate = true;
   groundSizeAttr.needsUpdate = true;
 
-  /* 相机：仰视 → 缓缓上升 */
-  if (STATE === 'boom') {
-    camera.position.y = camY0; camera.position.z = camZ0 / zoom;
-    camera.lookAt(0, lookY0, 0);
-  } else if (STATE === 'gather') {
-    var t = Math.min(1, stateT / 2.6);
-    var ease = 1 - Math.pow(1 - t, 1.6);
-    camera.position.y = camY0 + (camY1 - camY0) * ease;
-    camera.position.z = (camZ0 + (camZ1 - camZ0) * ease) / zoom;
-    camera.lookAt(0, lookY0 + (lookY1 - lookY0) * ease, 0);
-  } else {
-    camera.position.y = camY1;
-    camera.position.z = camZ1 / zoom;
-    camera.lookAt(0, lookY1, 0);
+    /* 相机：仰视 → 缓缓上升 + 俯瞰星盘转场 */
+  if (camMode === 'normal') {
+    if (STATE === 'boom') {
+      camera.position.y = camY0; camera.position.z = camZ0 / zoom;
+      lookTarget.set(0, lookY0, 0);
+    } else if (STATE === 'gather') {
+      var t = Math.min(1, stateT / 2.6);
+      var ease = 1 - Math.pow(1 - t, 1.6);
+      camera.position.y = camY0 + (camY1 - camY0) * ease;
+      camera.position.z = (camZ0 + (camZ1 - camZ0) * ease) / zoom;
+      lookTarget.set(0, lookY0 + (lookY1 - lookY0) * ease, 0);
+    } else {
+      camera.position.y = camY1;
+      camera.position.z = camZ1 / zoom;
+      lookTarget.set(0, lookY1, 0);
+    }
+    if (STATE === 'stable' || STATE === 'text') {
+      camTimer -= dt;
+      if (camTimer <= 0) { camMode = 'zoomOut'; camT = 0; }
+    }
+  } else if (camMode === 'zoomOut') {
+    camT += dt / 1.8;
+    if (camT >= 1) { camT = 1; camMode = 'hold'; camTimer = 2.4; }
+    var e2 = 1 - Math.pow(1 - camT, 2);
+    camera.position.y = camY1 + (treeH * 2.6 - camY1) * e2;
+    camera.position.z = (camZ1 + (1250 - camZ1) * e2) / zoom;
+    lookTarget.set(0, lookY1 * (1 - e2), 0);
+  } else if (camMode === 'hold') {
+    camTimer -= dt;
+    camera.position.y = treeH * 2.6;
+    camera.position.z = 1250 / zoom;
+    lookTarget.set(0, 0, 0);
+    if (camTimer <= 0) { camMode = 'zoomIn'; camT = 0; }
+  } else if (camMode === 'zoomIn') {
+    camT += dt / 1.8;
+    if (camT >= 1) { camT = 1; camMode = 'normal'; camTimer = rand(22, 28); }
+    var e3 = 1 - Math.pow(1 - camT, 2);
+    camera.position.y = treeH * 2.6 + (camY1 - treeH * 2.6) * e3;
+    camera.position.z = (1250 + (camZ1 - 1250) * e3) / zoom;
+    lookTarget.set(0, lookY1 * e3, 0);
   }
+  camera.lookAt(lookTarget);
 
   /* 螺旋 reveal */
   var reveal = 0;
@@ -2210,6 +2325,22 @@ function playBgm() {
   } catch (e) { playJingle(); }
 }
 
+/* 祝福文字逐字浮现 */
+(function () {
+  var els = document.querySelectorAll('.bl');
+  for (var e = 0; e < els.length; e++) {
+    var el = els[e];
+    var text = el.textContent;
+    el.textContent = '';
+    for (var c2 = 0; c2 < text.length; c2++) {
+      var sp = document.createElement('span');
+      sp.textContent = text.charAt(c2);
+      sp.style.transitionDelay = ((e * 700) + c2 * 80) + 'ms';
+      el.appendChild(sp);
+    }
+  }
+})();
+
 /* ========== 验收钩子 ========== */
 function qaAdvance(seconds) {
   var step = 1 / 30;
@@ -2237,6 +2368,7 @@ if (window.__qaShot) {
   else if (window.__qaShot === 'rise') { qaAdvance(1.5); }
   else if (window.__qaShot === 'rise2') { qaAdvance(4.0); }
   else if (window.__qaShot === 'blue') { qaAdvance(16.5); }
+  else if (window.__qaShot === 'galaxy') { qaAdvance(23.0); camTimer = 0.01; qaAdvance(1.8); }
   else { qaAdvance(7.2); }
   renderBg();
   if (bgTex) bgTex.needsUpdate = true;
